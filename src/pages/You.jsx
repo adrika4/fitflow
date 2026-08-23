@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import Page, { riseIn, stagger } from '../components/Page.jsx'
 import { useApp, PERSISTED_KEYS } from '../store/AppState.jsx'
-import { useAccount } from '../store/Account.jsx'
 import Scene from '../three/Scene.jsx'
 import Particles from '../three/Particles.jsx'
 
@@ -74,8 +73,6 @@ export default function You() {
     heightCm,
     age,
   } = app
-  const { account } = useAccount()
-
   const fileRef = useRef(null)
   const [note, setNote] = useState(null) // { ok: boolean, text: string }
 
@@ -231,8 +228,8 @@ export default function You() {
           <div className="mt-5">
             <Row
               label="Signed in as"
-              value={account ? account.name : 'nobody'}
-              muted={!account}
+              value={storageKey}
+              muted
             />
             <Row label="Name" value={name || 'not set'} muted={!name} />
             <Row label="Energy today" value={energyMeta.label} />

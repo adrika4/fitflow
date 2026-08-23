@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react'
 import { getEnergy, isEnergy } from '../data/energy.js'
-import { dataKeyFor } from '../services/accounts.js'
+
+const STORAGE_KEY = 'fitflow.v2'
 
 /**
  * THE ONE SOURCE OF TRUTH for the whole app.
@@ -117,6 +118,52 @@ const freshState = () => ({
 })
 
 /**
+ * WHAT AN ARRAY ELEMENT HAS TO LOOK LIKE TO SURVIVE A LOAD.
+ *
+ * sanitize() used to check only the top-level type of each key: an array stayed
+ * an array, a number stayed a number. That is one layer too shallow, and the gap
+ * was a real crash rather than a theoretical one. `weights: [{ date: "2026-05",
+ * kg: "78" }]` — a truncated date and a string, which is exactly what you get
+ * from a half-written export or a hand-edited file — passed straight through,
+ * because it is still an array of objects. /predict then did date arithmetic on
+ * it, got NaN, handed NaN to a chart axis, and threw RangeError from inside
+ * render. The only error boundary in the app is around the WebGL canvas, so the
+ * whole tree unmounted to a white page — and because the bad array had already
+ * been mirrored back into localStorage, it did it again on every reload.
+ *
+ * So each array whose elements get read arithmetically gets a predicate, and a
+ * row that fails is dropped. Two rules kept this from becoming its own bug:
+ *
+ *   1. Only require the fields the app actually reads. Anything else on the
+ *      object rides along untouched, so adding a field later needs no change
+ *      here and no version bump.
+ *   2. When the shape is not certain, check less. `messages` only has to be an
+ *      object, because dropping somebody's real chat thread over a guess about
+ *      its field names would be worse than the crash this is preventing.
+ *
+ * Dropping rows silently is deliberate. A malformed row was never data; a blank
+ * page is the alternative, and it is worse.
+ */
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+/** A real calendar day, not just something shaped vaguely like one. */
+const isDay = (v) =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00`))
+
+const ELEMENT = {
+  // The one that mattered. A weigh-in is a day and a plausible mass; the upper
+  // bound is generous rather than judgemental, and only exists so that a typo'd
+  // 780 cannot silently stretch every chart axis in the app.
+  weights: (e) => isObj(e) && isDay(e.date) && isNum(e.kg) && e.kg > 0 && e.kg < 700,
+  history: (e) => isObj(e) && isDay(e.date) && isNum(e.minutes) && isNum(e.kcal) && isNum(e.waterMl),
+  waterLog: (e) => isObj(e) && isNum(e.ml) && e.ml >= 0,
+  foods: (e) => isObj(e) && isNum(e.kcal),
+  jogs: (e) => isObj(e),
+  completed: (e) => typeof e === 'string',
+  messages: (e) => isObj(e),
+}
+
+/**
  * Keep only keys freshState knows about, and only where the type matches.
  *
  * Used on every load and on every import. Without it, one hand-edited export
@@ -132,8 +179,13 @@ function sanitize(saved) {
     if (v === undefined || v === null) continue
     if (Array.isArray(base[k]) !== Array.isArray(v)) continue
     if (!Array.isArray(base[k]) && typeof base[k] !== typeof v) continue
-    out[k] = v
+    out[k] = Array.isArray(v) && ELEMENT[k] ? v.filter(ELEMENT[k]) : v
   }
+  // Sorted once, here, rather than defensively in every consumer. logWeight
+  // already keeps the log in order, but an imported file has no such promise and
+  // /predict reads weights[0] as "the first reading". Safe by this point because
+  // every surviving row is guaranteed to have a string date.
+  out.weights.sort((a, b) => a.date.localeCompare(b.date))
   // A level that no longer ships would leave the picker with nothing selected
   // and the accent stuck on the fallback. Migrate rather than wipe: losing a
   // whole profile over one stale string would be a rude trade.
@@ -269,7 +321,7 @@ const Ctx = createContext(null)
  *   for why the provider is remounted rather than re-keyed in place.
  */
 export function AppProvider({ children, scope = null, hintName = '' }) {
-  const storageKey = dataKeyFor(scope)
+  const storageKey = STORAGE_KEY
   const [state, dispatch] = useReducer(reducer, { key: storageKey, hintName }, load)
 
   // Mirror state to localStorage. This is the whole "persistence layer".

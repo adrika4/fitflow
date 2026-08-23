@@ -25,7 +25,14 @@ export default function Shell() {
   const location = useLocation()
   const { onboarded } = useApp()
 
-  if (!onboarded) return <Navigate to="/" replace />
+  // Land on a page before the opening screen has run — a bookmark, a deep link,
+  // or a refresh after "Forget everything" — and you get sent to "/". The path
+  // you actually asked for travels with you, and Opening finishes by taking you
+  // there instead of dumping you on Today.
+  if (!onboarded) {
+    return <Navigate to="/" replace state={{ from: location.pathname }} />
+  }
+
 
   return (
     <div className="min-h-screen">

@@ -85,10 +85,20 @@ const prettyDate = (iso) =>
     year: 'numeric',
   })
 
-const shortDate = (iso) =>
+/**
+ * Axis ticks: "14 Mar", or "14 Mar 25" once the chart spans more than a year.
+ *
+ * The year is conditional because the axis is nearly always a few weeks wide,
+ * where four extra characters per tick is just clutter. But this chart plots real
+ * readings against a projection up to two years out, so it *can* span a new year
+ * — and without the year, December then January reads as though time runs
+ * backwards. A two-digit year is enough to break the illusion.
+ */
+const shortDate = (iso, withYear = false) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', {
     day: 'numeric',
     month: 'short',
+    ...(withYear ? { year: '2-digit' } : null),
   })
 
 const shiftIso = (iso, days) =>
@@ -203,6 +213,11 @@ export default function Predict() {
       first,
       rows: [...rows.values()].sort((a, b) => a.t - b.t),
       openEnded: out.status === 'ok' && !out.to,
+      // Whether the axis has a January in it, which is the only case where the
+      // ticks need to carry a year to stay readable.
+      crossesYear: [...rows.keys()].some(
+        (t) => shiftIso(first, t).slice(0, 4) !== first.slice(0, 4)
+      ),
     }
   }, [weights, out, today])
 
@@ -549,7 +564,7 @@ export default function Predict() {
                   tickLine={false}
                   axisLine={false}
                   tick={{ fill: '#8CA89A', fontSize: 11.5 }}
-                  tickFormatter={(t) => shortDate(shiftIso(chart.first, t))}
+                  tickFormatter={(t) => shortDate(shiftIso(chart.first, t), chart.crossesYear)}
                 />
                 <YAxis
                   domain={kgDomain}

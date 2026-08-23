@@ -16,10 +16,8 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
-  LogOut,
 } from 'lucide-react'
 import { useApp } from '../store/AppState.jsx'
-import { useAccount } from '../store/Account.jsx'
 import { getEnergy } from '../data/energy.js'
 
 const NAV = [
@@ -47,7 +45,6 @@ const NAV = [
  */
 export default function Sidebar() {
   const { name, energy, voiceOn, dispatch, waterPct } = useApp()
-  const { account, leave } = useAccount()
   const e = getEnergy(energy)
 
   return (
@@ -142,10 +139,7 @@ export default function Sidebar() {
         </p>
       </div>
 
-      {/* Two different kinds of leaving, deliberately not the same button.
-          Signing out loses nothing — the data stays under this account's key and
-          comes back on the next sign-in — so it asks nothing. Start fresh does
-          wipe the day, so it confirms and points at the You page's export. */}
+        {/* Start fresh wipes the day, so it confirms and points at the You page's export. */}
       <div className="mt-3 flex items-center justify-between gap-3">
         <button
           onClick={() => {
@@ -162,16 +156,6 @@ export default function Sidebar() {
           Start fresh
         </button>
 
-        {account && (
-          <button
-            onClick={leave}
-            title={`Sign out of ${account.name}. Nothing is deleted.`}
-            className="inline-flex items-center gap-1.5 text-[11.5px] text-muted/80 transition hover:text-ink"
-          >
-            <LogOut size={11} />
-            Sign out
-          </button>
-        )}
       </div>
     </aside>
   )
